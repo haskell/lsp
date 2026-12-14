@@ -1,7 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ViewPatterns #-}
 
@@ -14,6 +13,7 @@ module CodeGen where
 import Control.Monad
 import Control.Monad.Reader
 import Control.Monad.Writer
+import Data.Char (isAlphaNum, isSpace)
 import Data.Foldable
 import Data.Function
 import Data.List (intersperse, sort)
@@ -28,8 +28,6 @@ import Language.LSP.MetaModel as MM
 import Prettyprinter
 import System.Directory
 import System.FilePath
-import Text.RE.Replace qualified as RE
-import Text.RE.TDFA.Text qualified as RE
 import Witherable (forMaybe)
 
 -- | A mapping from names in the metamodel to their names in the generated Haskell.
@@ -86,12 +84,47 @@ mkDocumentation Nothing _since proposed = pure Nothing
 fixupDocumentation :: T.Text -> ModuleGenM T.Text
 fixupDocumentation t = do
   -- TODO: use the symbol table to map these to the actual entity names
-  let
-    fixupJSDocLinks t = RE.replaceAll "`$1`" (t RE.*=~ [RE.re|{@link[[:space:]]+$([[:word:].]+).*}|])
-    fixupMarkdownLinks t = RE.replaceAll "`$1`" $ t RE.*=~ [RE.re|\[[[:word:].]+\][[:space:]]*\(#$([[:word:].]+)\)|]
   let t' = fixupJSDocLinks t
   let t'' = fixupMarkdownLinks t'
   pure t''
+
+isLinkChar :: Char -> Bool
+isLinkChar c = isAlphaNum c || c == '_' || c == '.'
+
+fixupJSDocLinks :: T.Text -> T.Text
+fixupJSDocLinks t = case T.breakOn "{@link" t of
+  (before, "") -> before
+  (before, after) -> case matchJSDocLink (T.drop 6 after) of
+    Just (target, tailRest) -> before <> "`" <> target <> "`" <> fixupJSDocLinks tailRest
+    Nothing -> before <> "{@link" <> fixupJSDocLinks (T.drop 6 after)
+
+matchJSDocLink :: T.Text -> Maybe (T.Text, T.Text)
+matchJSDocLink rest = do
+  let (spaces, afterSpaces) = T.span isSpace rest
+  guard (not (T.null spaces))
+  let (target, afterTarget) = T.span isLinkChar afterSpaces
+  guard (not (T.null target))
+  let (_, afterBrace) = T.break (\c -> c == '}' || c == '\n') afterTarget
+  tailRest <- T.stripPrefix "}" afterBrace
+  pure (target, tailRest)
+
+fixupMarkdownLinks :: T.Text -> T.Text
+fixupMarkdownLinks t = case T.breakOn "[" t of
+  (before, "") -> before
+  (before, after) -> case matchMarkdownLink (T.drop 1 after) of
+    Just (target, tailRest) -> before <> "`" <> target <> "`" <> fixupMarkdownLinks tailRest
+    Nothing -> before <> "[" <> fixupMarkdownLinks (T.drop 1 after)
+
+matchMarkdownLink :: T.Text -> Maybe (T.Text, T.Text)
+matchMarkdownLink rest = do
+  let (label, afterLabel) = T.span isLinkChar rest
+  guard (not (T.null label))
+  afterBracket <- T.stripPrefix "]" afterLabel
+  afterOpen <- T.stripPrefix "(#" (T.dropWhile isSpace afterBracket)
+  let (target, afterTarget) = T.span isLinkChar afterOpen
+  guard (not (T.null target))
+  tailRest <- T.stripPrefix ")" afterTarget
+  pure (target, tailRest)
 
 multilineHaddock :: Doc ann -> Doc ann
 multilineHaddock doc = vsep ["{-|", doc, "-}"]

@@ -631,7 +631,6 @@ executable generator
     , lsp-types:metamodel
     , mtl
     , prettyprinter
-    , regex
     , text
     , witherable
 
