@@ -295,4 +295,34 @@ diagnosticsSpec = do
               ]
           )
 
+    it "flushes diagnostics with Nothing source" $ do
+      let
+        diags =
+          [ mkDiagnostic Nothing "a"
+          , mkDiagnostic (Just "ghcmod") "b"
+          , mkDiagnostic2 (Just "hlint") "c"
+          ]
+        uri = LSP.toNormalizedUri $ LSP.Uri "uri"
+        ds = updateDiagnostics HM.empty uri (Just 1) (partitionBySource diags)
+
+      getDiagnosticParamsFor 100 (flushBySource ds Nothing) uri
+        `shouldBe` Just
+          ( LSP.PublishDiagnosticsParams
+              (LSP.fromNormalizedUri uri)
+              (Just 1)
+              [ mkDiagnostic (Just "ghcmod") "b"
+              , mkDiagnostic2 (Just "hlint") "c"
+              ]
+          )
+
+      getDiagnosticParamsFor 100 (flushBySource ds (Just "hlint")) uri
+        `shouldBe` Just
+          ( LSP.PublishDiagnosticsParams
+              (LSP.fromNormalizedUri uri)
+              (Just 1)
+              [ mkDiagnostic Nothing "a"
+              , mkDiagnostic (Just "ghcmod") "b"
+              ]
+          )
+
 -- ---------------------------------

@@ -58,10 +58,9 @@ partitionBySource diags = Map.fromListWith mappend $ map (\d -> (J._source d, SL
 -- ---------------------------------------------------------------------
 
 flushBySource :: DiagnosticStore -> Maybe Text -> DiagnosticStore
-flushBySource store Nothing = store
-flushBySource store (Just source) = HM.map remove store
+flushBySource store msource = HM.map remove store
  where
-  remove (StoreItem mv diags) = StoreItem mv (Map.delete (Just source) diags)
+  remove (StoreItem mv diags) = StoreItem mv (Map.delete msource diags)
 
 flushBySourceAndUri :: DiagnosticStore -> Maybe Text -> J.NormalizedUri -> DiagnosticStore
 flushBySourceAndUri store msource uri = HM.mapWithKey remove store
