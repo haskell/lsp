@@ -86,17 +86,21 @@ fixupDocumentation :: T.Text -> ModuleGenM T.Text
 fixupDocumentation t = do
   -- TODO: use the symbol table to map these to the actual entity names
   let
-    fixupJSDocLinks = replaceFirstGroup "{@link[[:space:]]+([[:alnum:]_.]+)[^}\n]*}"
-    fixupMarkdownLinks = replaceFirstGroup "\\[[[:alnum:]_.]+\\][[:space:]]*\\(#([[:alnum:]_.]+)\\)"
+    fixupJSDocLinks = replaceFirstGroup jsdocLinkRegex
+    fixupMarkdownLinks = replaceFirstGroup markdownLinkRegex
   let t' = fixupJSDocLinks t
   let t'' = fixupMarkdownLinks t'
   pure t''
 
-replaceFirstGroup :: T.Text -> T.Text -> T.Text
-replaceFirstGroup pat = go
+jsdocLinkRegex :: RE.Regex
+jsdocLinkRegex = RE.makeRegex ("{@link[[:space:]]+([[:alnum:]_.]+).*}" :: T.Text)
+
+markdownLinkRegex :: RE.Regex
+markdownLinkRegex = RE.makeRegex ("\\[[[:alnum:]_.]+\\][[:space:]]*\\(#([[:alnum:]_.]+)\\)" :: T.Text)
+
+replaceFirstGroup :: RE.Regex -> T.Text -> T.Text
+replaceFirstGroup re = go
  where
-  re :: RE.Regex
-  re = RE.makeRegex pat
   go t = case RE.match re t :: (T.Text, T.Text, T.Text, [T.Text]) of
     (_, "", _, _) -> t
     (before, _, after, grp : _) -> before <> "`" <> grp <> "`" <> go after
