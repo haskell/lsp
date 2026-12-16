@@ -47,7 +47,7 @@ library
     , parser-combinators:Control.Applicative.Combinators
 
   build-depends:
-    , aeson               >=2     && <2.3
+    , aeson               >=2     && <2.4
     , aeson-pretty        ^>=0.8
     , ansi-terminal       >=0.10  && <1.2
     , async               ^>=2.2
