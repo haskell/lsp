@@ -61,7 +61,7 @@ library
       Language.LSP.Server.Control.Websocket
 
   build-depends:
-    , aeson                 >=2      && <2.3
+    , aeson                 >=2      && <2.4
     , async                 ^>=2.2
     , attoparsec            ^>=0.14
     , base                  >=4.11   && <5

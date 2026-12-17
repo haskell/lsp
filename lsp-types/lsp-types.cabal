@@ -63,7 +63,7 @@ library
     UndecidableInstances
 
   build-depends:
-    , aeson                          >=2     && <2.3
+    , aeson                          >=2     && <2.4
     , base                           >=4.11  && <5
     , binary                         ^>=0.8
     , containers                     >=0.6 && < 0.9
