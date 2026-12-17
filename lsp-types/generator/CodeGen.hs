@@ -1,7 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ViewPatterns #-}
 
@@ -28,8 +27,8 @@ import Language.LSP.MetaModel as MM
 import Prettyprinter
 import System.Directory
 import System.FilePath
-import Text.RE.Replace qualified as RE
-import Text.RE.TDFA.Text qualified as RE
+import Text.Regex.TDFA qualified as RE
+import Text.Regex.TDFA.Text ()
 import Witherable (forMaybe)
 
 -- | A mapping from names in the metamodel to their names in the generated Haskell.
@@ -87,11 +86,25 @@ fixupDocumentation :: T.Text -> ModuleGenM T.Text
 fixupDocumentation t = do
   -- TODO: use the symbol table to map these to the actual entity names
   let
-    fixupJSDocLinks t = RE.replaceAll "`$1`" (t RE.*=~ [RE.re|{@link[[:space:]]+$([[:word:].]+).*}|])
-    fixupMarkdownLinks t = RE.replaceAll "`$1`" $ t RE.*=~ [RE.re|\[[[:word:].]+\][[:space:]]*\(#$([[:word:].]+)\)|]
+    fixupJSDocLinks = replaceFirstGroup jsdocLinkRegex
+    fixupMarkdownLinks = replaceFirstGroup markdownLinkRegex
   let t' = fixupJSDocLinks t
   let t'' = fixupMarkdownLinks t'
   pure t''
+
+jsdocLinkRegex :: RE.Regex
+jsdocLinkRegex = RE.makeRegex ("{@link[[:space:]]+([[:alnum:]_.]+).*}" :: T.Text)
+
+markdownLinkRegex :: RE.Regex
+markdownLinkRegex = RE.makeRegex ("\\[[[:alnum:]_.]+\\][[:space:]]*\\(#([[:alnum:]_.]+)\\)" :: T.Text)
+
+replaceFirstGroup :: RE.Regex -> T.Text -> T.Text
+replaceFirstGroup re = go
+ where
+  go t = case RE.match re t :: (T.Text, T.Text, T.Text, [T.Text]) of
+    (_, "", _, _) -> t
+    (before, _, after, grp : _) -> before <> "`" <> grp <> "`" <> go after
+    (before, matched, after, []) -> before <> matched <> go after
 
 multilineHaddock :: Doc ann -> Doc ann
 multilineHaddock doc = vsep ["{-|", doc, "-}"]
