@@ -185,7 +185,7 @@ data CompletionItem = CompletionItem
   _command :: (Maybe Language.LSP.Protocol.Internal.Types.Command.Command)
   , {-|
   A data entry field that is preserved on a completion item between a
-  `CompletionRequest`.
+  `CompletionRequest` and a `CompletionResolveRequest`.
   -}
   _data_ :: (Maybe Data.Aeson.Value)
   }
