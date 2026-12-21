@@ -8,7 +8,7 @@ import Control.Concurrent
 import Control.Lens hiding (Iso, List)
 import Control.Monad
 import Control.Monad.IO.Class
-import Data.Aeson
+import Data.Aeson hiding (Null)
 import Data.Aeson qualified as J
 import Data.Default
 import Data.Either
@@ -476,3 +476,21 @@ main = hspec $ around withDummyServer $ do
       let doc = TextDocumentIdentifier (Uri "")
       documentLinks <- getDocumentLinks doc
       liftIO $ documentLinks `shouldSatisfy` isJust
+
+  describe "prepareRename" $ do
+    it "returns Null when rename is not valid" $ \(hin, hout) -> runSessionWithHandles hin hout def fullLatestClientCaps "." $ do
+      let doc = TextDocumentIdentifier (Uri "")
+      res <- prepareRename doc (Position 0 0)
+      liftIO $ res `shouldBe` InR Null
+    it "returns a Range" $ \(hin, hout) -> runSessionWithHandles hin hout def fullLatestClientCaps "." $ do
+      let doc = TextDocumentIdentifier (Uri "")
+      res <- prepareRename doc (Position 1 0)
+      liftIO $ res `shouldBe` InL (PrepareRenameResult (InL (mkRange 1 0 1 3)))
+    it "returns a PrepareRenamePlaceholder" $ \(hin, hout) -> runSessionWithHandles hin hout def fullLatestClientCaps "." $ do
+      let doc = TextDocumentIdentifier (Uri "")
+      res <- prepareRename doc (Position 2 0)
+      liftIO $ res `shouldBe` InL (PrepareRenameResult (InR (InL (PrepareRenamePlaceholder (mkRange 2 0 2 3) "foo"))))
+    it "returns a PrepareRenameDefaultBehavior" $ \(hin, hout) -> runSessionWithHandles hin hout def fullLatestClientCaps "." $ do
+      let doc = TextDocumentIdentifier (Uri "")
+      res <- prepareRename doc (Position 3 0)
+      liftIO $ res `shouldBe` InL (PrepareRenameResult (InR (InR (PrepareRenameDefaultBehavior True))))

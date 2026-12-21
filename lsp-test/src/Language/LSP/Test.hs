@@ -105,6 +105,7 @@ module Language.LSP.Test (
   getImplementations,
 
   -- ** Renaming
+  prepareRename,
   rename,
 
   -- ** Hover
@@ -919,6 +920,13 @@ getImplementations ::
   Session (Definition |? [DefinitionLink] |? Null)
 getImplementations doc pos = do
   rsp <- request SMethod_TextDocumentImplementation (ImplementationParams doc pos Nothing Nothing)
+  pure $ getResponseResult rsp
+
+-- | Prepares a rename at the specified position.
+prepareRename :: TextDocumentIdentifier -> Position -> Session (PrepareRenameResult |? Null)
+prepareRename doc pos = do
+  let params = PrepareRenameParams doc pos Nothing
+  rsp <- request SMethod_TextDocumentPrepareRename params
   pure $ getResponseResult rsp
 
 -- | Renames the term at the specified position.

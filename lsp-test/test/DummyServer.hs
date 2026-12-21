@@ -294,4 +294,15 @@ handlers =
                   Nothing
                   Nothing
               ]
+    , requestHandler SMethod_TextDocumentPrepareRename $ \req resp -> do
+        let TRequestMessage _ _ _ (PrepareRenameParams _ pos _) = req
+        case pos of
+          Position 0 0 ->
+            resp $ Right $ InR Null
+          Position 1 0 ->
+            resp $ Right $ InL $ PrepareRenameResult $ InL $ mkRange 1 0 1 3
+          Position 2 0 ->
+            resp $ Right $ InL $ PrepareRenameResult $ InR $ InL $ PrepareRenamePlaceholder (mkRange 2 0 2 3) "foo"
+          _ ->
+            resp $ Right $ InL $ PrepareRenameResult $ InR $ InR $ PrepareRenameDefaultBehavior True
     ]
