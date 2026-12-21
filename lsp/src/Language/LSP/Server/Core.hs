@@ -150,12 +150,10 @@ data LanguageContextEnv config = LanguageContextEnv
  handle responses when they come in from the client. To build up a 'Handlers',
  you should 'mconcat' a list of 'notificationHandler' and 'requestHandler's:
 
- @
- mconcat [
-   notificationHandler SInitialized $ \notif -> pure ()
- , requestHandler STextDocumentHover $ \req responder -> pure ()
- ]
- @
+ > mconcat [
+ >   notificationHandler SInitialized $ \notif -> pure ()
+ > , requestHandler STextDocumentHover $ \req responder -> pure ()
+ > ]
 -}
 data Handlers m = Handlers
   { reqHandlers :: !(SMethodMap (ClientMessageHandler m Request))
@@ -389,14 +387,12 @@ data ServerDefinition config
   -- need to run your monad. @m@ should most likely be built on top of
   -- 'LspT'.
   --
-  -- @
-  --  ServerDefinition { ...
-  --  , doInitialize = \env _req -> pure $ Right env
-  --  , interpretHandler = \env -> Iso
-  --     (runLspT env) -- how to convert from IO ~> m
-  --     liftIO        -- how to convert from m ~> IO
-  --  }
-  -- @
+  -- > ServerDefinition { ...
+  -- > , doInitialize = \env _req -> pure $ Right env
+  -- > , interpretHandler = \env -> Iso
+  -- >    (runLspT env) -- how to convert from IO ~> m
+  -- >    liftIO        -- how to convert from m ~> IO
+  -- > }
   , options :: Options
   -- ^ Configurable options for the server's capabilities.
   }
