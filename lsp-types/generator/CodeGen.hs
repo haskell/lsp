@@ -93,7 +93,7 @@ fixupDocumentation t = do
   pure t''
 
 jsdocLinkRegex :: RE.Regex
-jsdocLinkRegex = RE.makeRegex ("{@link[[:space:]]+([[:alnum:]_.]+).*}" :: T.Text)
+jsdocLinkRegex = RE.makeRegex ("{@link[[:space:]]+([[:alnum:]_.]+)[^}\n]*}" :: T.Text)
 
 markdownLinkRegex :: RE.Regex
 markdownLinkRegex = RE.makeRegex ("\\[[[:alnum:]_.]+\\][[:space:]]*\\(#([[:alnum:]_.]+)\\)" :: T.Text)

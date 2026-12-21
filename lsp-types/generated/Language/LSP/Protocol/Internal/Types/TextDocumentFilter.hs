@@ -22,7 +22,7 @@ import qualified Language.LSP.Protocol.Types.Common
 
 {-|
 A document filter denotes a document by different properties like
-the `TextDocument.languageId` of
+the `TextDocument.languageId`, the `Uri.scheme` of
 its resource, or a glob-pattern that is applied to the `TextDocument.fileName`.
 
 Glob patterns can have the following syntax:
