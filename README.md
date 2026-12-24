@@ -146,7 +146,7 @@ Seeing funny stuff when running lsp-test via stack? If your server is built upon
 
 ## Useful links
 
-- [Language Server Protocol Specification](https://github.com/Microsoft/language-server-protocol/blob/master/protocol.md)
+- [Language Server Protocol Specification](https://microsoft.github.io/language-server-protocol/)
 
 ## Other resources
 

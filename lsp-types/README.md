@@ -14,7 +14,7 @@ To update the generated code, run `cabal run generator` from the `lsp-types` dir
 ## Useful links
 
 - https://github.com/haskell/lsp
-- https://github.com/Microsoft/language-server-protocol/blob/master/protocol.md
+- https://microsoft.github.io/language-server-protocol/
 
 ## Other resource
 
