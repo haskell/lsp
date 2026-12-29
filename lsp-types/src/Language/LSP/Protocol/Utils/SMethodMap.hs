@@ -10,6 +10,7 @@ module Language.LSP.Protocol.Utils.SMethodMap (
   member,
   lookup,
   map,
+  unionWith,
 ) where
 
 import Data.IntMap (IntMap)
@@ -62,6 +63,10 @@ lookup k (SMethodMap xs _) = unsafeCoerce (IntMap.lookup (toIx k) xs)
 
 map :: (forall a. u a -> v a) -> SMethodMap u -> SMethodMap v
 map f (SMethodMap xs ys) = SMethodMap (IntMap.map f xs) (Map.map f ys)
+
+unionWith :: (forall a. v a -> v a -> v a) -> SMethodMap v -> SMethodMap v -> SMethodMap v
+unionWith f (SMethodMap xs ys) (SMethodMap xs' ys') =
+  SMethodMap (IntMap.unionWith f xs xs') (Map.unionWith f ys ys')
 
 instance Semigroup (SMethodMap v) where
   SMethodMap xs ys <> SMethodMap xs' ys' = SMethodMap (xs <> xs') (ys <> ys')

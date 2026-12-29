@@ -14,6 +14,7 @@ import Control.Lens hiding (Iso, List)
 import Control.Monad
 import Control.Monad.IO.Class
 import Data.Aeson qualified as J
+import Data.List (isInfixOf)
 import Data.Maybe
 import Data.Proxy
 import Language.LSP.Protocol.Lens qualified as L
@@ -323,6 +324,122 @@ spec = do
       runSessionWithServer logger definition config Test.fullLatestClientCaps "." $ do
         changeFolders [wf1] []
         changeFolders [wf2] [wf1]
+
+  describe "notification handlers" $ do
+    it "runs all handlers registered for a notification" $ do
+      orderVar <- newMVar []
+
+      let definition =
+            ServerDefinition
+              { parseConfig = const $ const $ Right ()
+              , onConfigChange = const $ pure ()
+              , defaultConfig = ()
+              , configSection = "demo"
+              , doInitialize = \env _req -> pure $ Right env
+              , staticHandlers = \_caps -> handlers
+              , interpretHandler = \env -> Iso (runLspT env) liftIO
+              , options = defaultOptions
+              }
+
+          handlers :: Handlers (LspM ())
+          handlers =
+            mconcat
+              [ notificationHandler SMethod_Initialized $ \_ ->
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["first"])
+              , notificationHandler SMethod_Initialized $ \_ ->
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["second"])
+              ]
+
+      runSessionWithServer logger definition Test.defaultConfig Test.fullLatestClientCaps "." $ pure ()
+
+      order <- readMVar orderVar
+      order `shouldBe` ["first", "second"]
+
+    it "runs all handlers registered for a custom notification" $ do
+      orderVar <- newMVar []
+
+      let definition =
+            ServerDefinition
+              { parseConfig = const $ const $ Right ()
+              , onConfigChange = const $ pure ()
+              , defaultConfig = ()
+              , configSection = "demo"
+              , doInitialize = \env _req -> pure $ Right env
+              , staticHandlers = \_caps -> handlers
+              , interpretHandler = \env -> Iso (runLspT env) liftIO
+              , options = defaultOptions
+              }
+
+          handlers :: Handlers (LspM ())
+          handlers =
+            mconcat
+              [ notificationHandler (SMethod_CustomMethod (Proxy @"test/notify")) $ \_ ->
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["first"])
+              , notificationHandler (SMethod_CustomMethod (Proxy @"test/notify")) $ \_ ->
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["second"])
+              ]
+
+      runSessionWithServer logger definition Test.defaultConfig Test.fullLatestClientCaps "." $
+        Test.sendNotification (SMethod_CustomMethod (Proxy @"test/notify")) J.Null
+
+      order <- readMVar orderVar
+      order `shouldBe` ["first", "second"]
+
+    it "does not log missing handlers for notifications handled internally" $ do
+      logsVar <- newMVar []
+
+      let captureLogger = LogAction $ \msg -> modifyMVar_ logsVar (\xs -> pure $ xs <> [msg])
+          definition =
+            ServerDefinition
+              { parseConfig = const $ const $ Right ()
+              , onConfigChange = const $ pure ()
+              , defaultConfig = ()
+              , configSection = "demo"
+              , doInitialize = \env _req -> pure $ Right env
+              , staticHandlers = \_caps -> mempty
+              , interpretHandler = \env -> Iso (runLspT env) liftIO
+              , options = defaultOptions
+              }
+
+      runSessionWithServer captureLogger definition Test.defaultConfig Test.fullLatestClientCaps "." $
+        Test.sendNotification
+          SMethod_TextDocumentDidOpen
+          (DidOpenTextDocumentParams (TextDocumentItem (filePathToUri "foo.hs") "haskell" 0 ""))
+
+      logs <- readMVar logsVar
+      logs `shouldSatisfy` all (not . isInfixOf "MissingHandler" . show)
+
+    it "keeps using the first handler registered for a request" $ do
+      orderVar <- newMVar []
+
+      let definition =
+            ServerDefinition
+              { parseConfig = const $ const $ Right ()
+              , onConfigChange = const $ pure ()
+              , defaultConfig = ()
+              , configSection = "demo"
+              , doInitialize = \env _req -> pure $ Right env
+              , staticHandlers = \_caps -> handlers
+              , interpretHandler = \env -> Iso (runLspT env) liftIO
+              , options = defaultOptions
+              }
+
+          handlers :: Handlers (LspM ())
+          handlers =
+            mconcat
+              [ requestHandler (SMethod_CustomMethod (Proxy @"test/request")) $ \_req resp -> do
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["first"])
+                  resp (Right J.Null)
+              , requestHandler (SMethod_CustomMethod (Proxy @"test/request")) $ \_req resp -> do
+                  liftIO $ modifyMVar_ orderVar (\xs -> pure $ xs <> ["second"])
+                  resp (Right J.Null)
+              ]
+
+      runSessionWithServer logger definition Test.defaultConfig Test.fullLatestClientCaps "." $
+        Test.request_ (SMethod_CustomMethod (Proxy @"test/request")) J.Null
+
+      order <- readMVar orderVar
+      order `shouldBe` ["first"]
 
 main :: IO ()
 main = hspec spec

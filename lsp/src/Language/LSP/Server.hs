@@ -7,6 +7,7 @@ module Language.LSP.Server (
 
   -- * Handlers
   Handlers (..),
+  NotificationHandlers (..),
   Handler,
   transmuteHandlers,
   mapHandlers,
