@@ -147,7 +147,7 @@ data LanguageContextEnv config = LanguageContextEnv
 -- ---------------------------------------------------------------------
 
 {- | A mapping from methods to the static 'Handler's that should be used to
- handle responses when they come in from the client. To build up a 'Handlers',
+ handle messages when they come in from the client. To build up a 'Handlers',
  you should 'mconcat' a list of 'notificationHandler' and 'requestHandler's:
 
  @
@@ -156,25 +156,33 @@ data LanguageContextEnv config = LanguageContextEnv
  , requestHandler STextDocumentHover $ \req responder -> pure ()
  ]
  @
+
+ Multiple 'notificationHandler's can be registered for the same method, in
+ which case they are all run in order. Only one 'requestHandler' can be
+ registered per method; if multiple are combined, the first one is used.
 -}
 data Handlers m = Handlers
   { reqHandlers :: !(SMethodMap (ClientMessageHandler m Request))
-  , notHandlers :: !(SMethodMap (ClientMessageHandler m Notification))
+  , notHandlers :: !(SMethodMap (NotificationHandlers m))
   }
 
 instance Semigroup (Handlers config) where
-  Handlers r1 n1 <> Handlers r2 n2 = Handlers (r1 <> r2) (n1 <> n2)
+  Handlers r1 n1 <> Handlers r2 n2 = Handlers (r1 <> r2) (SMethodMap.unionWith (<>) n1 n2)
 instance Monoid (Handlers config) where
   mempty = Handlers mempty mempty
 
 notificationHandler :: forall (m :: Method ClientToServer Notification) f. SMethod m -> Handler f m -> Handlers f
-notificationHandler m h = Handlers mempty (SMethodMap.singleton m (ClientMessageHandler h))
+notificationHandler m h = Handlers mempty (SMethodMap.singleton m (NotificationHandlers [ClientMessageHandler h]))
 
 requestHandler :: forall (m :: Method ClientToServer Request) f. SMethod m -> Handler f m -> Handlers f
 requestHandler m h = Handlers (SMethodMap.singleton m (ClientMessageHandler h)) mempty
 
 -- | Wrapper to restrict 'Handler's to  ClientToServer' 'Method's
 newtype ClientMessageHandler f (t :: MessageKind) (m :: Method ClientToServer t) = ClientMessageHandler (Handler f m)
+
+-- | All notification handlers registered for a method.
+newtype NotificationHandlers f (m :: Method ClientToServer Notification) = NotificationHandlers [ClientMessageHandler f Notification m]
+  deriving newtype (Semigroup, Monoid)
 
 {- | The type of a handler that handles requests and notifications coming in
  from the server or client
@@ -200,7 +208,7 @@ mapHandlers ::
 mapHandlers mapReq mapNot (Handlers reqs nots) = Handlers reqs' nots'
  where
   reqs' = SMethodMap.map (\(ClientMessageHandler i) -> ClientMessageHandler $ mapReq i) reqs
-  nots' = SMethodMap.map (\(ClientMessageHandler i) -> ClientMessageHandler $ mapNot i) nots
+  nots' = SMethodMap.map (\(NotificationHandlers hs) -> NotificationHandlers $ map (\(ClientMessageHandler i) -> ClientMessageHandler $ mapNot i) hs) nots
 
 -- | state used by the LSP dispatcher to manage the message loop
 data LanguageContextState config = LanguageContextState

@@ -486,7 +486,8 @@ handle' ::
   (m ~ LspM config) =>
   LogAction m (WithSeverity LspProcessingLog) ->
   -- | An action to be run before invoking the handler, used for
-  -- bookkeeping stuff like the vfs etc.
+  -- bookkeeping stuff like the vfs etc. If a notification has no registered
+  -- handler, a 'Just' action is still considered handled.
   Maybe (TClientMessage meth -> m ()) ->
   SClientMethod meth ->
   TClientMessage meth ->
@@ -516,11 +517,11 @@ handle' logger mAction m msg = do
   case splitClientMethod m of
     -- See Note [Shutdown]
     IsClientNot | shutdown, not (allowedMethod m) -> notificationDuringShutdown
-    IsClientNot -> case pickHandler dynNotHandlers notHandlers of
-      Just h -> liftIO $ h msg
-      Nothing
-        | SMethod_Exit <- m -> exitNotificationHandler logger msg
-        | otherwise -> missingNotificationHandler
+    IsClientNot -> case pickNotificationHandlers m dynNotHandlers notHandlers of
+      handlers@(_ : _) -> liftIO $ sequence_ $ map ($ msg) handlers
+      [] -> case mAction of
+        Just _ -> pure ()
+        Nothing -> missingNotificationHandler
     -- See Note [Shutdown]
     IsClientReq | shutdown, not (allowedMethod m) -> requestDuringShutdown msg
     IsClientReq -> case pickHandler dynReqHandlers reqHandlers of
@@ -535,9 +536,9 @@ handle' logger mAction m msg = do
     IsClientEither -> case msg of
       -- See Note [Shutdown]
       NotMess _ | shutdown -> notificationDuringShutdown
-      NotMess noti -> case pickHandler dynNotHandlers notHandlers of
-        Just h -> liftIO $ h noti
-        Nothing -> missingNotificationHandler
+      NotMess noti -> case pickNotificationHandlers m dynNotHandlers notHandlers of
+        handlers@(_ : _) -> liftIO $ sequence_ $ map ($ noti) handlers
+        [] -> missingNotificationHandler
       -- See Note [Shutdown]
       ReqMess req | shutdown -> requestDuringShutdown req
       ReqMess req -> case pickHandler dynReqHandlers reqHandlers of
@@ -551,6 +552,21 @@ handle' logger mAction m msg = do
     (Just (P.Pair _ (ClientMessageHandler h)), _) -> Just h
     (Nothing, Just (ClientMessageHandler h)) -> Just h
     (Nothing, Nothing) -> Nothing
+
+  -- \| All handlers for a notification are run; a dynamic handler takes
+  -- precedence over static handlers if it exists.
+  pickNotificationHandlers ::
+    forall (meth' :: Method ClientToServer Notification).
+    SClientMethod meth' ->
+    RegistrationMap Notification ->
+    SMethodMap (NotificationHandlers IO) ->
+    [Handler IO meth']
+  pickNotificationHandlers m dynHandlerMap staticHandler =
+    case SMethodMap.lookup m dynHandlerMap of
+      Just (P.Pair _ (ClientMessageHandler h)) -> [h]
+      Nothing -> case SMethodMap.lookup m staticHandler of
+        Just (NotificationHandlers hs) -> map (\(ClientMessageHandler h) -> h) hs
+        Nothing -> []
 
   sendResponse :: forall m1. TRequestMessage (m1 :: Method ClientToServer Request) -> Either (TResponseError m1) (MessageResult m1) -> m ()
   sendResponse req res = sendToClient $ FromServerRsp (req ^. L.method) $ TResponseMessage "2.0" (Just (req ^. L.id)) res
@@ -586,11 +602,6 @@ progressCancelHandler logger (TNotificationMessage _ _ (WorkDoneProgressCancelPa
     Just cancelAction -> do
       logger <& ProgressCancel tid `WithSeverity` Debug
       liftIO cancelAction
-
-exitNotificationHandler :: (MonadIO m) => LogAction m (WithSeverity LspProcessingLog) -> Handler m Method_Exit
-exitNotificationHandler _logger _ = do
-  -- default exit handler do nothing
-  return ()
 
 -- | Default Shutdown handler
 shutdownRequestHandler :: Handler IO Method_Shutdown
